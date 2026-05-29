@@ -13,6 +13,8 @@ type Config struct {
 	TelegramToken      string
 	TelegramAPIBaseURL string
 	DatabaseURL        string
+	DBConnectAttempts  int
+	DBConnectDelay     time.Duration
 
 	AIProvider     string
 	RequestTimeout time.Duration
@@ -77,6 +79,8 @@ func Load() (Config, error) {
 		TelegramToken:      env("TELEGRAM_BOT_TOKEN", ""),
 		TelegramAPIBaseURL: env("TELEGRAM_API_BASE_URL", "https://api.telegram.org"),
 		DatabaseURL:        env("DATABASE_URL", ""),
+		DBConnectAttempts:  envInt("DB_CONNECT_ATTEMPTS", 30),
+		DBConnectDelay:     time.Duration(envInt("DB_CONNECT_DELAY_SECONDS", 2)) * time.Second,
 
 		AIProvider:     strings.ToLower(env("AI_PROVIDER", "gemini")),
 		RequestTimeout: time.Duration(envInt("REQUEST_TIMEOUT_SECONDS", 45)) * time.Second,

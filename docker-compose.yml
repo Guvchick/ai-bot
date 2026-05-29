@@ -1,6 +1,7 @@
 services:
   bot:
     build: .
+    restart: unless-stopped
     env_file:
       - .env
     environment:
@@ -8,12 +9,14 @@ services:
       HTTP_ADDR: ":8080"
       WEBHOOK_BASE_PATH: "/ai-bot"
     depends_on:
-      - postgres
+      postgres:
+        condition: service_healthy
     expose:
       - "8080"
 
   nginx:
     image: nginx:1.27-alpine
+    restart: unless-stopped
     depends_on:
       - bot
     ports:
@@ -23,10 +26,17 @@ services:
 
   postgres:
     image: postgres:16-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_DB: ai_bot
       POSTGRES_USER: ai_bot
       POSTGRES_PASSWORD: ai_bot
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
     ports:
       - "5432:5432"
     volumes:

@@ -25,6 +25,8 @@ go run ./cmd/bot
 
 Схема создается автоматически при старте. SQL также лежит в `migrations/001_init.sql`.
 
+В Docker Compose Postgres проверяется через `pg_isready`, а бот дополнительно сам ретраит подключение к БД. Настройки: `DB_CONNECT_ATTEMPTS` и `DB_CONNECT_DELAY_SECONDS`.
+
 ## Пользовательский Интерфейс
 
 Основной UX сделан через кнопки:

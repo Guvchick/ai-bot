@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"ai-bot/internal/ai"
 	"ai-bot/internal/bot"
@@ -34,7 +35,7 @@ func run(logger *log.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	store, err := storage.New(ctx, cfg.DatabaseURL)
+	store, err := connectStore(ctx, cfg, logger)
 	if err != nil {
 		return err
 	}
@@ -67,6 +68,39 @@ func run(logger *log.Logger) error {
 	err = <-errCh
 	stop()
 	return err
+}
+
+func connectStore(ctx context.Context, cfg config.Config, logger *log.Logger) (*storage.Store, error) {
+	attempts := cfg.DBConnectAttempts
+	if attempts < 1 {
+		attempts = 1
+	}
+	delay := cfg.DBConnectDelay
+	if delay <= 0 {
+		delay = 2 * time.Second
+	}
+
+	var lastErr error
+	for attempt := 1; attempt <= attempts; attempt++ {
+		store, err := storage.New(ctx, cfg.DatabaseURL)
+		if err == nil {
+			if attempt > 1 {
+				logger.Printf("database connection established after %d attempts", attempt)
+			}
+			return store, nil
+		}
+		lastErr = err
+		logger.Printf("database is not ready yet, attempt %d/%d: %v", attempt, attempts, err)
+
+		timer := time.NewTimer(delay)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return nil, ctx.Err()
+		case <-timer.C:
+		}
+	}
+	return nil, lastErr
 }
 
 func paymentProviders(cfg config.Config) map[payment.ProviderName]payment.Provider {
