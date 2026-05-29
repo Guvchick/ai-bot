@@ -58,6 +58,10 @@ type ReplyKeyboardMarkup struct {
 	ResizeKeyboard bool               `json:"resize_keyboard,omitempty"`
 }
 
+type ReplyKeyboardRemove struct {
+	RemoveKeyboard bool `json:"remove_keyboard"`
+}
+
 type KeyboardButton struct {
 	Text string `json:"text"`
 }

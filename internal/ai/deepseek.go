@@ -42,6 +42,10 @@ func (d *DeepSeek) Rewrite(ctx context.Context, text string) (string, error) {
 	return d.generate(ctx, rewriteSystemPrompt(), text)
 }
 
+func (d *DeepSeek) Generate(ctx context.Context, prompt string) (string, error) {
+	return d.generate(ctx, generalSystemPrompt(), prompt)
+}
+
 func (d *DeepSeek) Translate(ctx context.Context, text string, targetLanguage string) (string, error) {
 	return d.generate(ctx, translateSystemPrompt(targetLanguage), text)
 }

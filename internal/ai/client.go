@@ -9,6 +9,7 @@ import (
 )
 
 type Client interface {
+	Generate(ctx context.Context, prompt string) (string, error)
 	Rewrite(ctx context.Context, text string) (string, error)
 	Translate(ctx context.Context, text string, targetLanguage string) (string, error)
 }
@@ -44,6 +45,10 @@ func New(cfg config.Config) (Client, error) {
 
 func rewriteSystemPrompt() string {
 	return "Ты профессиональный редактор. Улучшай текст без изменения фактов, смысла, имен, цифр и намерения автора. Сохраняй язык исходного текста. Верни только улучшенный текст без пояснений."
+}
+
+func generalSystemPrompt() string {
+	return "Ты полезный AI-ассистент в Telegram. Отвечай по делу, ясно и аккуратно. Если пользователь просит переписать, улучшить, перевести, сократить или придумать текст — выполни задачу без лишних пояснений. Если вопрос общий — дай полезный ответ. Сохраняй факты, имена, числа и смысл, не выдумывай уверенно то, чего не знаешь."
 }
 
 func translateSystemPrompt(targetLanguage string) string {

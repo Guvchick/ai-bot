@@ -49,6 +49,10 @@ func (g *Gemini) Rewrite(ctx context.Context, text string) (string, error) {
 	return g.generate(ctx, rewriteSystemPrompt(), text)
 }
 
+func (g *Gemini) Generate(ctx context.Context, prompt string) (string, error) {
+	return g.generate(ctx, generalSystemPrompt(), prompt)
+}
+
 func (g *Gemini) Translate(ctx context.Context, text string, targetLanguage string) (string, error) {
 	return g.generate(ctx, translateSystemPrompt(targetLanguage), text)
 }
