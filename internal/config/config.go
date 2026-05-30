@@ -16,9 +16,12 @@ type Config struct {
 	DBConnectAttempts  int
 	DBConnectDelay     time.Duration
 
-	AIProvider     string
-	RequestTimeout time.Duration
-	MaxInputChars  int
+	AIProvider             string
+	RequestTimeout         time.Duration
+	MaxInputChars          int
+	FreeContextMessages    int
+	PremiumContextMessages int
+	ContextMessageMaxChars int
 
 	DeepSeekAPIKey  string
 	DeepSeekBaseURL string
@@ -96,9 +99,12 @@ func Load() (Config, error) {
 		DBConnectAttempts:  envInt("DB_CONNECT_ATTEMPTS", 30),
 		DBConnectDelay:     time.Duration(envInt("DB_CONNECT_DELAY_SECONDS", 2)) * time.Second,
 
-		AIProvider:     strings.ToLower(env("AI_PROVIDER", "gemini")),
-		RequestTimeout: time.Duration(envInt("REQUEST_TIMEOUT_SECONDS", 45)) * time.Second,
-		MaxInputChars:  envInt("MAX_INPUT_CHARS", 4000),
+		AIProvider:             strings.ToLower(env("AI_PROVIDER", "gemini")),
+		RequestTimeout:         time.Duration(envInt("REQUEST_TIMEOUT_SECONDS", 45)) * time.Second,
+		MaxInputChars:          envInt("MAX_INPUT_CHARS", 4000),
+		FreeContextMessages:    envInt("FREE_CONTEXT_MESSAGES", 5),
+		PremiumContextMessages: envInt("PREMIUM_CONTEXT_MESSAGES", 20),
+		ContextMessageMaxChars: envInt("CONTEXT_MESSAGE_MAX_CHARS", 1200),
 
 		DeepSeekAPIKey:  env("DEEPSEEK_API_KEY", ""),
 		DeepSeekBaseURL: env("DEEPSEEK_BASE_URL", "https://api.deepseek.com"),
@@ -186,6 +192,15 @@ func Load() (Config, error) {
 	}
 	if cfg.MaxInputChars < 100 {
 		return cfg, errors.New("MAX_INPUT_CHARS must be at least 100")
+	}
+	if cfg.FreeContextMessages < 0 {
+		return cfg, errors.New("FREE_CONTEXT_MESSAGES cannot be negative")
+	}
+	if cfg.PremiumContextMessages < 0 {
+		return cfg, errors.New("PREMIUM_CONTEXT_MESSAGES cannot be negative")
+	}
+	if cfg.ContextMessageMaxChars < 100 {
+		return cfg, errors.New("CONTEXT_MESSAGE_MAX_CHARS must be at least 100")
 	}
 	return cfg, nil
 }

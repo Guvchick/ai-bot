@@ -308,7 +308,12 @@ func (b *Bot) processPrompt(ctx context.Context, chatID, userID int64, text stri
 	}
 
 	_ = b.tg.SendChatAction(ctx, chatID, "typing")
-	result, err := b.ai.Generate(ctx, text)
+	history, err := b.store.ListConversationMessages(ctx, userID, b.contextMessageLimit(usage.IsPremium))
+	if err != nil {
+		b.logger.Printf("conversation history: %v", err)
+		history = nil
+	}
+	result, err := b.ai.Generate(ctx, promptWithHistory(history, text, b.cfg.ContextMessageMaxChars))
 	if err != nil {
 		b.logger.Printf("ai request: %v", err)
 		b.notify(ctx, "errors", fmt.Sprintf("AI ошибка у %d: %v", userID, err))
@@ -319,12 +324,21 @@ func (b *Bot) processPrompt(ctx context.Context, chatID, userID int64, text stri
 		return
 	}
 
+	answer := strings.TrimSpace(result)
+	if answer == "" {
+		answer = "AI вернул пустой ответ."
+	}
 	if !usage.IsPremium {
-		result = strings.TrimSpace(result) + fmt.Sprintf("\n\nОсталось сегодня: %d/%d", usage.Remaining, usage.FreeLimit)
+		result = answer + fmt.Sprintf("\n\nОсталось сегодня: %d/%d", usage.Remaining, usage.FreeLimit)
+	} else {
+		result = answer
 	}
 	if err := b.sendLongMessage(ctx, chatID, result, mainKeyboard(b.isAdmin(userID))); err != nil {
 		b.logger.Printf("send result: %v", err)
 		return
+	}
+	if err := b.store.AppendConversationExchange(ctx, userID, text, answer, b.maxStoredContextMessages()); err != nil {
+		b.logger.Printf("save conversation history: %v", err)
 	}
 }
 
@@ -847,6 +861,17 @@ func (b *Bot) popPending(userID int64) (pendingAction, bool) {
 
 func (b *Bot) isAdmin(userID int64) bool {
 	return b.admins[userID]
+}
+
+func (b *Bot) contextMessageLimit(isPremium bool) int {
+	if isPremium {
+		return b.cfg.PremiumContextMessages
+	}
+	return b.cfg.FreeContextMessages
+}
+
+func (b *Bot) maxStoredContextMessages() int {
+	return max(b.cfg.FreeContextMessages, b.cfg.PremiumContextMessages)
 }
 
 func (b *Bot) requireAdmin(ctx context.Context, query *telegram.CallbackQuery, fn func()) {

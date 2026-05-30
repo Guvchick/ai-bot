@@ -37,6 +37,16 @@ CREATE INDEX IF NOT EXISTS payments_status_idx ON payments (status);
 CREATE INDEX IF NOT EXISTS sqlusers_premium_idx ON sqlusers (is_premium, premium_until);
 CREATE INDEX IF NOT EXISTS sqlusers_username_idx ON sqlusers (LOWER(username));
 
+CREATE TABLE IF NOT EXISTS conversation_messages (
+	id BIGSERIAL PRIMARY KEY,
+	telegram_id BIGINT NOT NULL REFERENCES sqlusers(telegram_id) ON DELETE CASCADE,
+	role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+	content TEXT NOT NULL,
+	created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS conversation_messages_user_idx ON conversation_messages (telegram_id, id DESC);
+
 CREATE TABLE IF NOT EXISTS provider_settings (
 	provider TEXT PRIMARY KEY,
 	enabled BOOLEAN NOT NULL DEFAULT TRUE,

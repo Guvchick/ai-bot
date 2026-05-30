@@ -27,11 +27,14 @@ go run ./cmd/bot
 
 В Docker Compose Postgres проверяется через `pg_isready`, а бот дополнительно сам ретраит подключение к БД. Настройки: `DB_CONNECT_ATTEMPTS` и `DB_CONNECT_DELAY_SECONDS`.
 
+Postgres в compose привязан к `127.0.0.1:5432`, чтобы его не сканировали снаружи. Для продакшена лучше держать порт закрытым фаерволом или убрать публикацию порта полностью.
+
 ## Пользовательский Интерфейс
 
 Основной UX сделан через inline-кнопки, прикрепленные к сообщениям:
 
 - пользователь просто пишет запрос обычным сообщением;
+- бот учитывает последние сообщения диалога: `FREE_CONTEXT_MESSAGES=5` для free и `PREMIUM_CONTEXT_MESSAGES=20` для Premium;
 - `💎 Подписка` — создает доступные счета.
 - `Проверить оплату` — показывает текущий статус последнего платежа.
 - `🎁 Пробный период` — выдает trial на `TRIAL_DAYS`, если пользователь еще не использовал его.
@@ -134,7 +137,9 @@ docker compose up --build
 
 Для корректного дневного лимита, trial и подписки добавлены поля `request_day`, `total_requests`, `trial_used`, `trial_until`, `premium_until`. Платежи хранятся в `payments`, настройки платежек в `provider_settings`, бэкапы в `backups`.
 
-Бэкапы в админке являются прикладными JSON-снимками таблиц `sqlusers`, `payments`, `provider_settings`, `app_settings`. Для полного аварийного восстановления сервера дополнительно используйте обычный `pg_dump`.
+Бэкапы в админке являются прикладными JSON-снимками таблиц `sqlusers`, `conversation_messages`, `payments`, `provider_settings`, `app_settings`. Для полного аварийного восстановления сервера дополнительно используйте обычный `pg_dump`.
+
+История диалогов хранится в `conversation_messages`. Бот читает только последние сообщения по лимитам `FREE_CONTEXT_MESSAGES` и `PREMIUM_CONTEXT_MESSAGES`, а длинные старые сообщения обрезаются в prompt до `CONTEXT_MESSAGE_MAX_CHARS`.
 
 ## Важное Про Stars
 

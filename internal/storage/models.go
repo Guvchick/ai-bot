@@ -29,6 +29,14 @@ type Usage struct {
 	Remaining     int
 }
 
+type ConversationMessage struct {
+	ID         int64
+	TelegramID int64
+	Role       string
+	Content    string
+	CreatedAt  time.Time
+}
+
 type Payment struct {
 	ID                int64
 	OrderID           string

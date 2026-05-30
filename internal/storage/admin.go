@@ -44,6 +44,7 @@ func (s *Store) CreateBackup(ctx context.Context, createdBy int64, label string)
 				'version', 1,
 				'created_at', NOW(),
 				'sqlusers', COALESCE((SELECT jsonb_agg(to_jsonb(u)) FROM sqlusers u), '[]'::jsonb),
+				'conversation_messages', COALESCE((SELECT jsonb_agg(to_jsonb(cm)) FROM conversation_messages cm), '[]'::jsonb),
 				'payments', COALESCE((SELECT jsonb_agg(to_jsonb(p)) FROM payments p), '[]'::jsonb),
 				'provider_settings', COALESCE((SELECT jsonb_agg(to_jsonb(ps)) FROM provider_settings ps), '[]'::jsonb),
 				'app_settings', COALESCE((SELECT jsonb_agg(to_jsonb(a)) FROM app_settings a), '[]'::jsonb)
@@ -142,6 +143,35 @@ func (s *Store) RestoreBackup(ctx context.Context, backupID int64) error {
 		    updated_at = NOW()
 	`, backupID); err != nil {
 		return fmt.Errorf("restore users: %w", err)
+	}
+
+	if _, err := tx.Exec(ctx, `
+		WITH data AS (SELECT snapshot FROM backups WHERE id = $1)
+		INSERT INTO conversation_messages (id, telegram_id, role, content, created_at)
+		SELECT id, telegram_id, role, content, COALESCE(created_at, NOW())
+		FROM data, jsonb_to_recordset(COALESCE(data.snapshot->'conversation_messages', '[]'::jsonb)) AS x(
+			id BIGINT,
+			telegram_id BIGINT,
+			role TEXT,
+			content TEXT,
+			created_at TIMESTAMPTZ
+		)
+		ON CONFLICT (id) DO UPDATE
+		SET telegram_id = EXCLUDED.telegram_id,
+		    role = EXCLUDED.role,
+		    content = EXCLUDED.content,
+		    created_at = EXCLUDED.created_at
+	`, backupID); err != nil {
+		return fmt.Errorf("restore conversation messages: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `
+		SELECT setval(
+			pg_get_serial_sequence('conversation_messages', 'id'),
+			GREATEST(COALESCE((SELECT MAX(id) FROM conversation_messages), 1), 1),
+			TRUE
+		)
+	`); err != nil {
+		return fmt.Errorf("restore conversation messages sequence: %w", err)
 	}
 
 	if _, err := tx.Exec(ctx, `

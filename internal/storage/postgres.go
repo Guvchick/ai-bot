@@ -165,6 +165,81 @@ func (s *Store) RefundRequest(ctx context.Context, telegramID int64) error {
 	return err
 }
 
+func (s *Store) ListConversationMessages(ctx context.Context, telegramID int64, limit int) ([]ConversationMessage, error) {
+	if limit <= 0 {
+		return nil, nil
+	}
+	if limit > 100 {
+		limit = 100
+	}
+	if err := s.EnsureUser(ctx, telegramID); err != nil {
+		return nil, err
+	}
+	rows, err := s.pool.Query(ctx, `
+		SELECT id, telegram_id, role, content, created_at
+		FROM (
+			SELECT id, telegram_id, role, content, created_at
+			FROM conversation_messages
+			WHERE telegram_id = $1
+			ORDER BY id DESC
+			LIMIT $2
+		) recent
+		ORDER BY id ASC
+	`, telegramID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var messages []ConversationMessage
+	for rows.Next() {
+		var message ConversationMessage
+		if err := rows.Scan(&message.ID, &message.TelegramID, &message.Role, &message.Content, &message.CreatedAt); err != nil {
+			return nil, err
+		}
+		messages = append(messages, message)
+	}
+	return messages, rows.Err()
+}
+
+func (s *Store) AppendConversationExchange(ctx context.Context, telegramID int64, userText, assistantText string, keepMessages int) error {
+	if keepMessages <= 0 {
+		return nil
+	}
+	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	if _, err := tx.Exec(ctx, `INSERT INTO sqlusers (telegram_id) VALUES ($1) ON CONFLICT (telegram_id) DO NOTHING`, telegramID); err != nil {
+		return err
+	}
+	if err := s.normalizeUser(ctx, tx, telegramID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO conversation_messages (telegram_id, role, content)
+		VALUES ($1, 'user', $2), ($1, 'assistant', $3)
+	`, telegramID, userText, assistantText); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `
+		DELETE FROM conversation_messages
+		WHERE telegram_id = $1
+		  AND id NOT IN (
+		  	SELECT id
+		  	FROM conversation_messages
+		  	WHERE telegram_id = $1
+		  	ORDER BY id DESC
+		  	LIMIT $2
+		  )
+	`, telegramID, keepMessages); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
 func (s *Store) GrantPremium(ctx context.Context, telegramID int64, days int) error {
 	if days < 1 {
 		return fmt.Errorf("premium days must be positive")
