@@ -38,6 +38,44 @@ func New(cfg config.Config) (Client, error) {
 			ThinkingBudget: cfg.GeminiThinkingBudget,
 			ThinkingLevel:  cfg.GeminiThinkingLevel,
 		}), nil
+	case "groq":
+		if cfg.GroqAPIKey == "" {
+			return nil, errors.New("GROQ_API_KEY is required when AI_PROVIDER=groq")
+		}
+		return NewOpenAICompatible(OpenAICompatibleConfig{
+			Provider: "groq",
+			APIKey:   cfg.GroqAPIKey,
+			BaseURL:  cfg.GroqBaseURL,
+			Model:    cfg.GroqModel,
+			Timeout:  cfg.RequestTimeout,
+		}), nil
+	case "mistral":
+		if cfg.MistralAPIKey == "" {
+			return nil, errors.New("MISTRAL_API_KEY is required when AI_PROVIDER=mistral")
+		}
+		return NewOpenAICompatible(OpenAICompatibleConfig{
+			Provider: "mistral",
+			APIKey:   cfg.MistralAPIKey,
+			BaseURL:  cfg.MistralBaseURL,
+			Model:    cfg.MistralModel,
+			Timeout:  cfg.RequestTimeout,
+		}), nil
+	case "openrouter", "open-router", "open_router":
+		if cfg.OpenRouterAPIKey == "" {
+			return nil, errors.New("OPENROUTER_API_KEY is required when AI_PROVIDER=openrouter")
+		}
+		headers := map[string]string{
+			"HTTP-Referer":       cfg.OpenRouterHTTPReferer,
+			"X-OpenRouter-Title": cfg.OpenRouterTitle,
+		}
+		return NewOpenAICompatible(OpenAICompatibleConfig{
+			Provider: "openrouter",
+			APIKey:   cfg.OpenRouterAPIKey,
+			BaseURL:  cfg.OpenRouterBaseURL,
+			Model:    cfg.OpenRouterModel,
+			Timeout:  cfg.RequestTimeout,
+			Headers:  headers,
+		}), nil
 	default:
 		return nil, fmt.Errorf("unsupported AI_PROVIDER %q", cfg.AIProvider)
 	}

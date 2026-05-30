@@ -39,10 +39,20 @@ func (c *Client) GetUpdates(ctx context.Context, offset int, timeoutSeconds int)
 }
 
 func (c *Client) SendMessage(ctx context.Context, chatID int64, text string, replyMarkup any) error {
-	return c.SendMessageToThread(ctx, chatID, 0, text, replyMarkup)
+	_, err := c.SendMessageResult(ctx, chatID, text, replyMarkup)
+	return err
+}
+
+func (c *Client) SendMessageResult(ctx context.Context, chatID int64, text string, replyMarkup any) (Message, error) {
+	return c.SendMessageToThreadResult(ctx, chatID, 0, text, replyMarkup)
 }
 
 func (c *Client) SendMessageToThread(ctx context.Context, chatID int64, threadID int, text string, replyMarkup any) error {
+	_, err := c.SendMessageToThreadResult(ctx, chatID, threadID, text, replyMarkup)
+	return err
+}
+
+func (c *Client) SendMessageToThreadResult(ctx context.Context, chatID int64, threadID int, text string, replyMarkup any) (Message, error) {
 	payload := map[string]any{
 		"chat_id":                  chatID,
 		"text":                     text,
@@ -54,7 +64,19 @@ func (c *Client) SendMessageToThread(ctx context.Context, chatID int64, threadID
 	if replyMarkup != nil {
 		payload["reply_markup"] = replyMarkup
 	}
-	return c.do(ctx, "sendMessage", payload, nil)
+	var message Message
+	if err := c.do(ctx, "sendMessage", payload, &message); err != nil {
+		return Message{}, err
+	}
+	return message, nil
+}
+
+func (c *Client) DeleteMessage(ctx context.Context, chatID int64, messageID int) error {
+	payload := map[string]any{
+		"chat_id":    chatID,
+		"message_id": messageID,
+	}
+	return c.do(ctx, "deleteMessage", payload, nil)
 }
 
 func (c *Client) SendChatAction(ctx context.Context, chatID int64, action string) error {

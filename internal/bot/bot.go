@@ -108,84 +108,112 @@ func (b *Bot) handleUpdate(ctx context.Context, update telegram.Update) {
 }
 
 func (b *Bot) handleCallback(ctx context.Context, query *telegram.CallbackQuery) {
-	_ = b.tg.AnswerCallbackQuery(ctx, query.ID, "", false)
 	_ = b.trackUser(ctx, query.From)
+
+	userID := query.From.ID
+	data := strings.TrimSpace(query.Data)
+	if strings.HasPrefix(data, cbAdminPrefix) && !b.isAdmin(userID) {
+		_ = b.tg.AnswerCallbackQuery(ctx, query.ID, "Нет доступа", true)
+		return
+	}
+	_ = b.tg.AnswerCallbackQuery(ctx, query.ID, "", false)
 
 	if query.Message == nil {
 		return
 	}
 	chatID := query.Message.Chat.ID
-	userID := query.From.ID
-	data := strings.TrimSpace(query.Data)
 
 	switch {
-	case data == "u:home":
+	case data == cbUserHome:
 		b.editOrSend(ctx, query, welcomeText(), mainKeyboard(b.isAdmin(userID)))
-	case data == "u:status":
+	case data == cbUserStatus:
 		text, err := b.statusText(ctx, userID)
 		if err != nil {
 			text = "Не смог получить профиль."
 		}
 		b.editOrSend(ctx, query, text, mainKeyboard(b.isAdmin(userID)))
-	case data == "u:buy":
+	case data == cbUserBuy:
 		b.handleBuy(ctx, chatID, userID)
-	case data == "u:info":
+	case data == cbUserInfo:
 		b.editOrSend(ctx, query, "Информация", infoKeyboard())
-	case data == "u:trial":
+	case data == cbUserTrial:
 		text := b.trialText(ctx, userID)
 		b.editOrSend(ctx, query, text, mainKeyboard(b.isAdmin(userID)))
-	case data == "u:paycheck":
+	case data == cbUserPaymentCheck:
 		text, markup := b.paymentCheckPanel(ctx, userID)
 		b.editOrSend(ctx, query, text, markup)
-	case data == "u:payreview":
-		b.handlePaymentReviewRequest(ctx, chatID, userID)
-	case strings.HasPrefix(data, "info:"):
-		text := b.infoItemText(ctx, strings.TrimPrefix(data, "info:"))
+	case data == cbUserPaymentReview:
+		b.handlePaymentReviewRequest(ctx, query, userID)
+	case strings.HasPrefix(data, cbInfoPrefix):
+		text := b.infoItemText(ctx, strings.TrimPrefix(data, cbInfoPrefix))
 		b.editOrSend(ctx, query, text, mainKeyboard(b.isAdmin(userID)))
-	case data == "a:home":
+	case data == cbAdminHome:
 		b.requireAdmin(ctx, query, func() { b.editOrSend(ctx, query, "Админ-панель", adminKeyboard()) })
-	case data == "a:stats":
-		b.requireAdmin(ctx, query, func() { b.handleAdminStats(ctx, chatID) })
-	case data == "a:users":
-		b.requireAdmin(ctx, query, func() { b.handleAdminUsers(ctx, chatID) })
-	case data == "a:user:search":
+	case data == cbAdminStats:
+		b.requireAdmin(ctx, query, func() {
+			text, markup := b.adminStatsPanel(ctx)
+			b.editOrSend(ctx, query, text, markup)
+		})
+	case data == cbAdminUsers:
+		b.requireAdmin(ctx, query, func() { b.editOrSend(ctx, query, "Пользователи", adminUsersKeyboard()) })
+	case data == cbAdminUserSearch:
 		b.requireAdmin(ctx, query, func() {
 			b.setPending(userID, pendingAction{Mode: modeAdminUserSearch, CreatedAt: time.Now()})
 			b.editOrSend(ctx, query, "Отправьте Telegram ID, username или имя пользователя для поиска.", adminKeyboard())
 		})
-	case strings.HasPrefix(data, "a:user:view:"):
-		b.requireAdmin(ctx, query, func() { b.handleAdminUserCard(ctx, chatID, strings.TrimPrefix(data, "a:user:view:")) })
-	case strings.HasPrefix(data, "a:user:premium:"):
-		b.requireAdmin(ctx, query, func() { b.handleAdminGrantPremium(ctx, chatID, data) })
-	case data == "a:payments":
-		b.requireAdmin(ctx, query, func() { b.handleAdminPayments(ctx, chatID) })
-	case data == "a:payments:pending":
-		b.requireAdmin(ctx, query, func() { b.handlePendingPayments(ctx, chatID) })
-	case data == "a:payment:search":
+	case strings.HasPrefix(data, cbAdminUserViewPrefix):
+		b.requireAdmin(ctx, query, func() {
+			text, markup := b.adminUserCardPanel(ctx, strings.TrimPrefix(data, cbAdminUserViewPrefix))
+			b.editOrSend(ctx, query, text, markup)
+		})
+	case strings.HasPrefix(data, cbAdminUserGrantPrefix):
+		b.requireAdmin(ctx, query, func() { b.handleAdminGrantPremium(ctx, query, data) })
+	case data == cbAdminPayments:
+		b.requireAdmin(ctx, query, func() { b.editOrSend(ctx, query, "Платежи", adminPaymentsKeyboard()) })
+	case data == cbAdminPaymentsPending:
+		b.requireAdmin(ctx, query, func() {
+			text, markup := b.pendingPaymentsPanel(ctx)
+			b.editOrSend(ctx, query, text, markup)
+		})
+	case data == cbAdminPaymentSearch:
 		b.requireAdmin(ctx, query, func() {
 			b.setPending(userID, pendingAction{Mode: modeAdminPaymentSearch, CreatedAt: time.Now()})
 			b.editOrSend(ctx, query, "Отправьте order_id платежа.", adminKeyboard())
 		})
-	case strings.HasPrefix(data, "a:pay:ok:"):
-		b.requireAdmin(ctx, query, func() { b.handleAdminApprovePayment(ctx, chatID, userID, strings.TrimPrefix(data, "a:pay:ok:")) })
-	case strings.HasPrefix(data, "a:pay:reject:"):
-		b.requireAdmin(ctx, query, func() { b.handleAdminRejectPayment(ctx, chatID, strings.TrimPrefix(data, "a:pay:reject:")) })
-	case data == "a:providers":
-		b.requireAdmin(ctx, query, func() { b.handleAdminProviders(ctx, chatID) })
-	case strings.HasPrefix(data, "a:provider:toggle:"):
-		b.requireAdmin(ctx, query, func() { b.handleProviderToggle(ctx, chatID, strings.TrimPrefix(data, "a:provider:toggle:")) })
-	case data == "a:backups":
-		b.requireAdmin(ctx, query, func() { b.handleAdminBackups(ctx, chatID) })
-	case data == "a:backup:create":
-		b.requireAdmin(ctx, query, func() { b.handleBackupCreate(ctx, chatID, userID) })
-	case data == "a:backup:list":
-		b.requireAdmin(ctx, query, func() { b.handleBackupList(ctx, chatID) })
-	case strings.HasPrefix(data, "a:backup:restore:"):
-		b.requireAdmin(ctx, query, func() { b.handleBackupRestoreAsk(ctx, chatID, strings.TrimPrefix(data, "a:backup:restore:")) })
-	case strings.HasPrefix(data, "a:backup:confirm:"):
-		b.requireAdmin(ctx, query, func() { b.handleBackupRestore(ctx, chatID, userID, strings.TrimPrefix(data, "a:backup:confirm:")) })
-	case data == "a:notify:test":
-		b.requireAdmin(ctx, query, func() { b.handleNotifyTest(ctx, chatID) })
+	case strings.HasPrefix(data, cbAdminPaymentView):
+		b.requireAdmin(ctx, query, func() {
+			text, markup := b.adminPaymentCardPanel(ctx, strings.TrimPrefix(data, cbAdminPaymentView))
+			b.editOrSend(ctx, query, text, markup)
+		})
+	case strings.HasPrefix(data, cbAdminPaymentOK):
+		b.requireAdmin(ctx, query, func() { b.handleAdminApprovePayment(ctx, query, userID, strings.TrimPrefix(data, cbAdminPaymentOK)) })
+	case strings.HasPrefix(data, cbAdminPaymentReject):
+		b.requireAdmin(ctx, query, func() { b.handleAdminRejectPayment(ctx, query, strings.TrimPrefix(data, cbAdminPaymentReject)) })
+	case data == cbAdminProviders:
+		b.requireAdmin(ctx, query, func() {
+			text, markup := b.adminProvidersPanel(ctx)
+			b.editOrSend(ctx, query, text, markup)
+		})
+	case strings.HasPrefix(data, cbAdminProviderToggle):
+		b.requireAdmin(ctx, query, func() { b.handleProviderToggle(ctx, query, strings.TrimPrefix(data, cbAdminProviderToggle)) })
+	case data == cbAdminBackups:
+		b.requireAdmin(ctx, query, func() { b.editOrSend(ctx, query, backupsText(), adminBackupsKeyboard()) })
+	case data == cbAdminBackupCreate:
+		b.requireAdmin(ctx, query, func() { b.handleBackupCreate(ctx, query, userID) })
+	case data == cbAdminBackupList:
+		b.requireAdmin(ctx, query, func() {
+			text, markup := b.backupListPanel(ctx)
+			b.editOrSend(ctx, query, text, markup)
+		})
+	case strings.HasPrefix(data, cbAdminBackupRestore):
+		b.requireAdmin(ctx, query, func() {
+			text, markup := backupRestoreAskPanel(strings.TrimPrefix(data, cbAdminBackupRestore))
+			b.editOrSend(ctx, query, text, markup)
+		})
+	case strings.HasPrefix(data, cbAdminBackupConfirm):
+		b.requireAdmin(ctx, query, func() { b.handleBackupRestore(ctx, query, userID, strings.TrimPrefix(data, cbAdminBackupConfirm)) })
+	case data == cbAdminNotifyTest:
+		b.requireAdmin(ctx, query, func() { b.handleNotifyTest(ctx, query) })
 	default:
 		_ = b.tg.SendMessage(ctx, chatID, "Кнопка устарела. Откройте меню заново.", mainKeyboard(b.isAdmin(userID)))
 	}
@@ -353,14 +381,6 @@ func (b *Bot) handleInfo(ctx context.Context, chatID int64) {
 	_ = b.tg.SendMessage(ctx, chatID, "Информация", infoKeyboard())
 }
 
-func infoKeyboard() telegram.InlineKeyboardMarkup {
-	return telegram.InlineKeyboardMarkup{InlineKeyboard: [][]telegram.InlineKeyboardButton{
-		{{Text: "Правила", CallbackData: "info:rules"}, {Text: "Приватность", CallbackData: "info:privacy"}},
-		{{Text: "Оферта", CallbackData: "info:offer"}, {Text: "Поддержка", CallbackData: "info:support"}},
-		{{Text: "Меню", CallbackData: "u:home"}},
-	}}
-}
-
 func (b *Bot) handleInfoItem(ctx context.Context, chatID, userID int64, key string) {
 	_ = b.tg.SendMessage(ctx, chatID, b.infoItemText(ctx, key), mainKeyboard(b.isAdmin(userID)))
 }
@@ -428,14 +448,11 @@ func (b *Bot) handleBuy(ctx context.Context, chatID, userID int64) {
 			failed = append(failed, string(providerName))
 			continue
 		}
-		rows = append(rows, []telegram.InlineKeyboardButton{{
-			Text: providerButtonText(providerName),
-			URL:  invoice.CheckoutURL,
-		}})
+		rows = append(rows, row(urlBtn(providerButtonText(providerName), invoice.CheckoutURL)))
 		b.notify(ctx, "payments", fmt.Sprintf("Создан счет %s через %s для %d", invoice.OrderID, providerName, userID))
 	}
-	rows = append(rows, []telegram.InlineKeyboardButton{{Text: "Проверить оплату", CallbackData: "u:paycheck"}})
-	rows = append(rows, []telegram.InlineKeyboardButton{{Text: "Меню", CallbackData: "u:home"}})
+	rows = append(rows, row(btn("🔎 Проверить оплату", cbUserPaymentCheck)))
+	rows = append(rows, row(btn("🏠 Меню", cbUserHome)))
 
 	if len(rows) > 1 {
 		_ = b.tg.SendMessage(ctx, chatID, fmt.Sprintf("Подписка\n\nPremium на %d дней\nСтоимость: %s %s", b.cfg.PremiumDays, b.cfg.SubscriptionAmount, b.cfg.SubscriptionCurrency), telegram.InlineKeyboardMarkup{InlineKeyboard: rows})
@@ -510,27 +527,23 @@ func (b *Bot) paymentCheckPanel(ctx context.Context, userID int64) (string, tele
 	if paymentRow.Status == "failed" || paymentRow.Status == "rejected" {
 		statusText = "Платеж не подтвержден. Можно создать новый счет."
 	}
-	rows := [][]telegram.InlineKeyboardButton{
-		{{Text: "Обновить", CallbackData: "u:paycheck"}, {Text: "Ручная проверка", CallbackData: "u:payreview"}},
-		{{Text: "Подписка", CallbackData: "u:buy"}, {Text: "Меню", CallbackData: "u:home"}},
-	}
-	return fmt.Sprintf("Платеж\n\nСтатус: %s\nНомер: %s\n\n%s", paymentRow.Status, paymentRow.OrderID, statusText), telegram.InlineKeyboardMarkup{InlineKeyboard: rows}
+	return fmt.Sprintf("Платеж\n\nСтатус: %s\nНомер: %s\n\n%s", paymentRow.Status, paymentRow.OrderID, statusText), paymentCheckKeyboard()
 }
 
-func (b *Bot) handlePaymentReviewRequest(ctx context.Context, chatID, userID int64) {
+func (b *Bot) handlePaymentReviewRequest(ctx context.Context, query *telegram.CallbackQuery, userID int64) {
 	paymentRow, err := b.store.LatestPaymentForUser(ctx, userID)
 	if errors.Is(err, storage.ErrNotFound) {
-		_ = b.tg.SendMessage(ctx, chatID, "Платежей пока нет.", mainKeyboard(b.isAdmin(userID)))
+		b.editOrSend(ctx, query, "Платежей пока нет.", mainKeyboard(b.isAdmin(userID)))
 		return
 	}
 	if err != nil {
 		b.logger.Printf("latest payment: %v", err)
-		_ = b.tg.SendMessage(ctx, chatID, "Не смог открыть платеж.", mainKeyboard(b.isAdmin(userID)))
+		b.editOrSend(ctx, query, "Не смог открыть платеж.", mainKeyboard(b.isAdmin(userID)))
 		return
 	}
 	text := paymentText(paymentRow) + "\n\nПользователь запросил ручную проверку."
 	b.notifyWithMarkup(ctx, "payments", text, paymentAdminKeyboard(paymentRow.OrderID))
-	_ = b.tg.SendMessage(ctx, chatID, "Отправил на ручную проверку.", mainKeyboard(b.isAdmin(userID)))
+	b.editOrSend(ctx, query, "Отправил на ручную проверку.\n\nАдмин увидит платеж в нужном топике.", paymentCheckKeyboard())
 }
 
 func (b *Bot) handlePreCheckout(ctx context.Context, query *telegram.PreCheckoutQuery) {
@@ -585,11 +598,10 @@ func (b *Bot) handleSuccessfulPayment(ctx context.Context, msg *telegram.Message
 	_ = b.tg.SendMessage(ctx, chatID, fmt.Sprintf("Оплата дошла\n\nPremium активирован на %d дней.", payload.Days), mainKeyboard(b.isAdmin(userID)))
 }
 
-func (b *Bot) handleAdminStats(ctx context.Context, chatID int64) {
+func (b *Bot) adminStatsPanel(ctx context.Context) (string, telegram.InlineKeyboardMarkup) {
 	stats, err := b.store.GetStats(ctx)
 	if err != nil {
-		_ = b.tg.SendMessage(ctx, chatID, "Не смог получить статистику.", adminKeyboard())
-		return
+		return "Не смог получить статистику.", adminKeyboard()
 	}
 	var revenue []string
 	for currency, amount := range stats.RevenueByCurrency {
@@ -603,16 +615,7 @@ func (b *Bot) handleAdminStats(ctx context.Context, chatID int64) {
 		"Статистика\n\nПользователей: %d\nPremium: %d\nTrial активен: %d\nЗапросов сегодня: %d\nЗапросов всего: %d\nПлатежей pending: %d\nПлатежей paid: %d\nВыручка: %s",
 		stats.TotalUsers, stats.PremiumUsers, stats.TrialUsers, stats.RequestsToday, stats.TotalRequests, stats.PendingPayments, stats.PaidPayments, strings.Join(revenue, ", "),
 	)
-	_ = b.tg.SendMessage(ctx, chatID, text, adminKeyboard())
-}
-
-func (b *Bot) handleAdminUsers(ctx context.Context, chatID int64) {
-	rows := [][]telegram.InlineKeyboardButton{
-		{{Text: "🔎 Поиск пользователя", CallbackData: "a:user:search"}},
-		{{Text: "📊 Статистика", CallbackData: "a:stats"}},
-		{{Text: "Назад", CallbackData: "a:home"}},
-	}
-	_ = b.tg.SendMessage(ctx, chatID, "Пользователи", telegram.InlineKeyboardMarkup{InlineKeyboard: rows})
+	return text, adminKeyboard()
 }
 
 func (b *Bot) handleAdminUserSearch(ctx context.Context, chatID int64, query string) {
@@ -625,139 +628,114 @@ func (b *Bot) handleAdminUserSearch(ctx context.Context, chatID int64, query str
 		_ = b.tg.SendMessage(ctx, chatID, "Ничего не найдено.", adminKeyboard())
 		return
 	}
-	var rows [][]telegram.InlineKeyboardButton
-	for _, user := range users {
-		rows = append(rows, []telegram.InlineKeyboardButton{{
-			Text:         userLabel(user),
-			CallbackData: "a:user:view:" + strconv.FormatInt(user.TelegramID, 10),
-		}})
-	}
-	rows = append(rows, []telegram.InlineKeyboardButton{{Text: "Назад", CallbackData: "a:users"}})
-	_ = b.tg.SendMessage(ctx, chatID, "Результаты поиска:", telegram.InlineKeyboardMarkup{InlineKeyboard: rows})
+	_ = b.tg.SendMessage(ctx, chatID, "Результаты поиска:", adminUserSearchKeyboard(users))
 }
 
-func (b *Bot) handleAdminUserCard(ctx context.Context, chatID int64, idText string) {
+func (b *Bot) adminUserCardPanel(ctx context.Context, idText string) (string, telegram.InlineKeyboardMarkup) {
 	userID, err := strconv.ParseInt(idText, 10, 64)
 	if err != nil {
-		_ = b.tg.SendMessage(ctx, chatID, "Некорректный Telegram ID.", adminKeyboard())
-		return
+		return "Некорректный Telegram ID.", adminKeyboard()
 	}
 	user, err := b.store.GetUser(ctx, userID)
 	if err != nil {
-		_ = b.tg.SendMessage(ctx, chatID, "Пользователь не найден.", adminKeyboard())
-		return
+		return "Пользователь не найден.", adminKeyboard()
 	}
-	rows := [][]telegram.InlineKeyboardButton{
-		{{Text: "+30 дней Premium", CallbackData: fmt.Sprintf("a:user:premium:%d:30", userID)}},
-		{{Text: "+7 дней Premium", CallbackData: fmt.Sprintf("a:user:premium:%d:7", userID)}},
-		{{Text: "Назад", CallbackData: "a:users"}},
-	}
-	_ = b.tg.SendMessage(ctx, chatID, userCardText(user), telegram.InlineKeyboardMarkup{InlineKeyboard: rows})
+	return userCardText(user), adminUserCardKeyboard(userID)
 }
 
-func (b *Bot) handleAdminGrantPremium(ctx context.Context, chatID int64, data string) {
+func (b *Bot) handleAdminGrantPremium(ctx context.Context, query *telegram.CallbackQuery, data string) {
 	parts := strings.Split(data, ":")
 	if len(parts) != 5 {
-		_ = b.tg.SendMessage(ctx, chatID, "Некорректная кнопка.", adminKeyboard())
+		b.editOrSend(ctx, query, "Некорректная кнопка.", adminKeyboard())
 		return
 	}
 	userID, err := strconv.ParseInt(parts[3], 10, 64)
 	if err != nil {
-		_ = b.tg.SendMessage(ctx, chatID, "Некорректный пользователь.", adminKeyboard())
+		b.editOrSend(ctx, query, "Некорректный пользователь.", adminKeyboard())
 		return
 	}
 	days, err := strconv.Atoi(parts[4])
 	if err != nil {
-		_ = b.tg.SendMessage(ctx, chatID, "Некорректный срок.", adminKeyboard())
+		b.editOrSend(ctx, query, "Некорректный срок.", adminKeyboard())
 		return
 	}
 	if err := b.store.GrantPremium(ctx, userID, days); err != nil {
-		_ = b.tg.SendMessage(ctx, chatID, "Не смог выдать Premium.", adminKeyboard())
+		b.editOrSend(ctx, query, "Не смог выдать Premium.", adminKeyboard())
 		return
 	}
 	b.notify(ctx, "admin", fmt.Sprintf("Админ выдал Premium пользователю %d на %d дней.", userID, days))
-	_ = b.tg.SendMessage(ctx, chatID, fmt.Sprintf("Premium выдан пользователю %d на %d дней.", userID, days), adminKeyboard())
+	text, markup := b.adminUserCardPanel(ctx, strconv.FormatInt(userID, 10))
+	b.editOrSend(ctx, query, fmt.Sprintf("Premium выдан на %d дней.\n\n%s", days, text), markup)
 	_ = b.tg.SendMessage(ctx, userID, fmt.Sprintf("Администратор активировал Premium на %d дней.", days), nil)
 }
 
-func (b *Bot) handleAdminPayments(ctx context.Context, chatID int64) {
-	rows := [][]telegram.InlineKeyboardButton{
-		{{Text: "⏳ Pending платежи", CallbackData: "a:payments:pending"}},
-		{{Text: "🔎 Найти по order_id", CallbackData: "a:payment:search"}},
-		{{Text: "Назад", CallbackData: "a:home"}},
-	}
-	_ = b.tg.SendMessage(ctx, chatID, "Платежи", telegram.InlineKeyboardMarkup{InlineKeyboard: rows})
-}
-
-func (b *Bot) handlePendingPayments(ctx context.Context, chatID int64) {
+func (b *Bot) pendingPaymentsPanel(ctx context.Context) (string, telegram.InlineKeyboardMarkup) {
 	payments, err := b.store.ListPendingPayments(ctx, 10)
 	if err != nil {
-		_ = b.tg.SendMessage(ctx, chatID, "Не смог получить платежи.", adminKeyboard())
-		return
+		return "Не смог получить платежи.", adminKeyboard()
 	}
 	if len(payments) == 0 {
-		_ = b.tg.SendMessage(ctx, chatID, "Pending платежей нет.", adminKeyboard())
-		return
+		return "Pending платежей нет.", adminPaymentsKeyboard()
 	}
-	for _, paymentRow := range payments {
-		_ = b.tg.SendMessage(ctx, chatID, paymentText(paymentRow), paymentAdminKeyboard(paymentRow.OrderID))
-	}
+	return "Pending платежи\n\nВыберите счет для проверки.", pendingPaymentsKeyboard(payments)
 }
 
 func (b *Bot) handleAdminPaymentCard(ctx context.Context, chatID int64, orderID string) {
-	paymentRow, err := b.store.GetPaymentByOrderID(ctx, strings.TrimSpace(orderID))
-	if errors.Is(err, storage.ErrNotFound) {
-		_ = b.tg.SendMessage(ctx, chatID, "Платеж не найден.", adminKeyboard())
-		return
-	}
-	if err != nil {
-		_ = b.tg.SendMessage(ctx, chatID, "Ошибка поиска платежа.", adminKeyboard())
-		return
-	}
-	_ = b.tg.SendMessage(ctx, chatID, paymentText(paymentRow), paymentAdminKeyboard(paymentRow.OrderID))
+	text, markup := b.adminPaymentCardPanel(ctx, orderID)
+	_ = b.tg.SendMessage(ctx, chatID, text, markup)
 }
 
-func (b *Bot) handleAdminApprovePayment(ctx context.Context, chatID, adminID int64, orderID string) {
+func (b *Bot) adminPaymentCardPanel(ctx context.Context, orderID string) (string, telegram.InlineKeyboardMarkup) {
+	paymentRow, err := b.store.GetPaymentByOrderID(ctx, strings.TrimSpace(orderID))
+	if errors.Is(err, storage.ErrNotFound) {
+		return "Платеж не найден.", adminPaymentsKeyboard()
+	}
+	if err != nil {
+		return "Ошибка поиска платежа.", adminPaymentsKeyboard()
+	}
+	return paymentText(paymentRow), paymentCardKeyboard(paymentRow)
+}
+
+func (b *Bot) handleAdminApprovePayment(ctx context.Context, query *telegram.CallbackQuery, adminID int64, orderID string) {
 	paymentRow, err := b.store.ManualActivatePayment(ctx, orderID, adminID)
 	if errors.Is(err, storage.ErrNotFound) {
-		_ = b.tg.SendMessage(ctx, chatID, "Платеж не найден.", adminKeyboard())
+		b.editOrSend(ctx, query, "Платеж не найден.", adminPaymentsKeyboard())
 		return
 	}
 	if err != nil {
 		b.logger.Printf("manual activate payment: %v", err)
-		_ = b.tg.SendMessage(ctx, chatID, "Не смог активировать платеж.", adminKeyboard())
+		b.editOrSend(ctx, query, "Не смог активировать платеж.", adminPaymentsKeyboard())
 		return
 	}
 	b.notify(ctx, "payments", fmt.Sprintf("Платеж %s вручную отмечен оплаченным админом %d.", orderID, adminID))
-	_ = b.tg.SendMessage(ctx, chatID, "Платеж отмечен оплаченным, Premium выдан.", adminKeyboard())
+	b.editOrSend(ctx, query, "Платеж подтвержден, Premium выдан.\n\n"+paymentText(paymentRow), paymentCardKeyboard(paymentRow))
 	_ = b.tg.SendMessage(ctx, paymentRow.TelegramID, fmt.Sprintf("Оплата подтверждена. Premium активирован на %d дней.", paymentRow.PremiumDays), nil)
 }
 
-func (b *Bot) handleAdminRejectPayment(ctx context.Context, chatID int64, orderID string) {
+func (b *Bot) handleAdminRejectPayment(ctx context.Context, query *telegram.CallbackQuery, orderID string) {
 	paymentRow, err := b.store.GetPaymentByOrderID(ctx, orderID)
 	if err != nil {
-		_ = b.tg.SendMessage(ctx, chatID, "Платеж не найден.", adminKeyboard())
+		b.editOrSend(ctx, query, "Платеж не найден.", adminPaymentsKeyboard())
 		return
 	}
 	if paymentRow.Status == "paid" {
-		_ = b.tg.SendMessage(ctx, chatID, "Оплаченный платеж нельзя отклонить через эту кнопку.", adminKeyboard())
+		b.editOrSend(ctx, query, "Оплаченный платеж нельзя отклонить через эту кнопку.", paymentCardKeyboard(paymentRow))
 		return
 	}
 	if err := b.store.MarkPaymentStatus(ctx, orderID, "rejected", []byte(`{"source":"manual_admin"}`)); err != nil {
-		_ = b.tg.SendMessage(ctx, chatID, "Не смог отклонить платеж.", adminKeyboard())
+		b.editOrSend(ctx, query, "Не смог отклонить платеж.", paymentCardKeyboard(paymentRow))
 		return
 	}
 	b.notify(ctx, "payments", "Платеж "+orderID+" отклонен администратором.")
-	_ = b.tg.SendMessage(ctx, chatID, "Платеж отклонен.", adminKeyboard())
+	paymentRow.Status = "rejected"
+	b.editOrSend(ctx, query, "Платеж отклонен.\n\n"+paymentText(paymentRow), paymentCardKeyboard(paymentRow))
 }
 
-func (b *Bot) handleAdminProviders(ctx context.Context, chatID int64) {
+func (b *Bot) adminProvidersPanel(ctx context.Context) (string, telegram.InlineKeyboardMarkup) {
 	settings, err := b.store.GetProviderSettings(ctx, b.configuredProviders())
 	if err != nil {
-		_ = b.tg.SendMessage(ctx, chatID, "Не смог получить настройки платежек.", adminKeyboard())
-		return
+		return "Не смог получить настройки платежек.", adminKeyboard()
 	}
-	var rows [][]telegram.InlineKeyboardButton
 	var lines []string
 	for _, setting := range settings {
 		state := "выкл"
@@ -769,92 +747,61 @@ func (b *Bot) handleAdminProviders(ctx context.Context, chatID int64) {
 			configured = "настроен"
 		}
 		lines = append(lines, fmt.Sprintf("%s: %s, %s", setting.Provider, state, configured))
-		rows = append(rows, []telegram.InlineKeyboardButton{{
-			Text:         fmt.Sprintf("%s %s", toggleIcon(setting.Enabled), setting.Provider),
-			CallbackData: "a:provider:toggle:" + setting.Provider,
-		}})
 	}
-	rows = append(rows, []telegram.InlineKeyboardButton{{Text: "Назад", CallbackData: "a:home"}})
-	_ = b.tg.SendMessage(ctx, chatID, "Платежки\n\n"+strings.Join(lines, "\n"), telegram.InlineKeyboardMarkup{InlineKeyboard: rows})
+	return "Платежки\n\n" + strings.Join(lines, "\n"), adminProvidersKeyboard(settings)
 }
 
-func (b *Bot) handleProviderToggle(ctx context.Context, chatID int64, provider string) {
+func (b *Bot) handleProviderToggle(ctx context.Context, query *telegram.CallbackQuery, provider string) {
 	enabled, err := b.store.ToggleProvider(ctx, provider)
 	if err != nil {
-		_ = b.tg.SendMessage(ctx, chatID, "Не смог переключить платежку.", adminKeyboard())
+		b.editOrSend(ctx, query, "Не смог переключить платежку.", adminKeyboard())
 		return
 	}
 	b.notify(ctx, "admin", fmt.Sprintf("Платежка %s переключена: %v", provider, enabled))
-	b.handleAdminProviders(ctx, chatID)
+	text, markup := b.adminProvidersPanel(ctx)
+	b.editOrSend(ctx, query, text, markup)
 }
 
-func (b *Bot) handleAdminBackups(ctx context.Context, chatID int64) {
-	rows := [][]telegram.InlineKeyboardButton{
-		{{Text: "💾 Создать бэкап", CallbackData: "a:backup:create"}},
-		{{Text: "📦 Список бэкапов", CallbackData: "a:backup:list"}},
-		{{Text: "Назад", CallbackData: "a:home"}},
-	}
-	_ = b.tg.SendMessage(ctx, chatID, "Бэкапы хранятся в таблице backups как JSON-снимки основных таблиц.", telegram.InlineKeyboardMarkup{InlineKeyboard: rows})
-}
-
-func (b *Bot) handleBackupCreate(ctx context.Context, chatID, adminID int64) {
+func (b *Bot) handleBackupCreate(ctx context.Context, query *telegram.CallbackQuery, adminID int64) {
 	backup, err := b.store.CreateBackup(ctx, adminID, "")
 	if err != nil {
 		b.logger.Printf("create backup: %v", err)
-		_ = b.tg.SendMessage(ctx, chatID, "Не смог создать бэкап.", adminKeyboard())
+		b.editOrSend(ctx, query, "Не смог создать бэкап.", adminBackupsKeyboard())
 		return
 	}
 	b.notify(ctx, "backups", fmt.Sprintf("Создан бэкап #%d (%s) админом %d.", backup.ID, backup.Label, adminID))
-	_ = b.tg.SendMessage(ctx, chatID, fmt.Sprintf("Бэкап создан: #%d\n%s", backup.ID, backup.Label), adminKeyboard())
+	b.editOrSend(ctx, query, fmt.Sprintf("Бэкап создан\n\n#%d\n%s", backup.ID, backup.Label), adminBackupsKeyboard())
 }
 
-func (b *Bot) handleBackupList(ctx context.Context, chatID int64) {
+func (b *Bot) backupListPanel(ctx context.Context) (string, telegram.InlineKeyboardMarkup) {
 	backups, err := b.store.ListBackups(ctx, 10)
 	if err != nil {
-		_ = b.tg.SendMessage(ctx, chatID, "Не смог получить список бэкапов.", adminKeyboard())
-		return
+		return "Не смог получить список бэкапов.", adminBackupsKeyboard()
 	}
 	if len(backups) == 0 {
-		_ = b.tg.SendMessage(ctx, chatID, "Бэкапов пока нет.", adminKeyboard())
-		return
+		return "Бэкапов пока нет.", adminBackupsKeyboard()
 	}
-	var rows [][]telegram.InlineKeyboardButton
-	for _, backup := range backups {
-		rows = append(rows, []telegram.InlineKeyboardButton{{
-			Text:         fmt.Sprintf("#%d %s", backup.ID, backup.CreatedAt.Format("02.01 15:04")),
-			CallbackData: "a:backup:restore:" + strconv.FormatInt(backup.ID, 10),
-		}})
-	}
-	rows = append(rows, []telegram.InlineKeyboardButton{{Text: "Назад", CallbackData: "a:backups"}})
-	_ = b.tg.SendMessage(ctx, chatID, "Выберите бэкап для восстановления:", telegram.InlineKeyboardMarkup{InlineKeyboard: rows})
+	return "Выберите бэкап для восстановления:", backupListKeyboard(backups)
 }
 
-func (b *Bot) handleBackupRestoreAsk(ctx context.Context, chatID int64, idText string) {
-	rows := [][]telegram.InlineKeyboardButton{
-		{{Text: "Да, восстановить", CallbackData: "a:backup:confirm:" + idText}},
-		{{Text: "Отмена", CallbackData: "a:backups"}},
-	}
-	_ = b.tg.SendMessage(ctx, chatID, "Восстановление перезапишет совпадающие записи из снимка. Продолжить?", telegram.InlineKeyboardMarkup{InlineKeyboard: rows})
-}
-
-func (b *Bot) handleBackupRestore(ctx context.Context, chatID, adminID int64, idText string) {
+func (b *Bot) handleBackupRestore(ctx context.Context, query *telegram.CallbackQuery, adminID int64, idText string) {
 	backupID, err := strconv.ParseInt(idText, 10, 64)
 	if err != nil {
-		_ = b.tg.SendMessage(ctx, chatID, "Некорректный ID бэкапа.", adminKeyboard())
+		b.editOrSend(ctx, query, "Некорректный ID бэкапа.", adminBackupsKeyboard())
 		return
 	}
 	if err := b.store.RestoreBackup(ctx, backupID); err != nil {
 		b.logger.Printf("restore backup: %v", err)
-		_ = b.tg.SendMessage(ctx, chatID, "Не смог восстановить бэкап.", adminKeyboard())
+		b.editOrSend(ctx, query, "Не смог восстановить бэкап.", adminBackupsKeyboard())
 		return
 	}
 	b.notify(ctx, "backups", fmt.Sprintf("Бэкап #%d восстановлен админом %d.", backupID, adminID))
-	_ = b.tg.SendMessage(ctx, chatID, fmt.Sprintf("Бэкап #%d восстановлен.", backupID), adminKeyboard())
+	b.editOrSend(ctx, query, fmt.Sprintf("Бэкап #%d восстановлен.", backupID), adminBackupsKeyboard())
 }
 
-func (b *Bot) handleNotifyTest(ctx context.Context, chatID int64) {
+func (b *Bot) handleNotifyTest(ctx context.Context, query *telegram.CallbackQuery) {
 	b.notify(ctx, "admin", "Тестовое уведомление из админ-панели.")
-	_ = b.tg.SendMessage(ctx, chatID, "Тест отправлен.", adminKeyboard())
+	b.editOrSend(ctx, query, "Тест отправлен.", adminKeyboard())
 }
 
 func (b *Bot) sendLongMessage(ctx context.Context, chatID int64, text string, markup any) error {
@@ -979,7 +926,11 @@ func (b *Bot) editOrSend(ctx context.Context, query *telegram.CallbackQuery, tex
 }
 
 func (b *Bot) clearReplyKeyboard(ctx context.Context, chatID int64) {
-	_ = b.tg.SendMessage(ctx, chatID, "Меню обновлено.", telegram.ReplyKeyboardRemove{RemoveKeyboard: true})
+	msg, err := b.tg.SendMessageResult(ctx, chatID, "Обновляю меню...", telegram.ReplyKeyboardRemove{RemoveKeyboard: true})
+	if err != nil {
+		return
+	}
+	_ = b.tg.DeleteMessage(ctx, chatID, msg.MessageID)
 }
 
 func parseCommand(text string) (command, args string, ok bool) {
@@ -1049,104 +1000,6 @@ func parseStarsPayload(raw string) (starsPayload, error) {
 		return starsPayload{}, fmt.Errorf("empty order id")
 	}
 	return starsPayload{TelegramID: telegramID, Days: days, OrderID: parts[3]}, nil
-}
-
-func mainKeyboard(admin bool) telegram.InlineKeyboardMarkup {
-	keyboard := [][]telegram.InlineKeyboardButton{
-		{{Text: "Подписка", CallbackData: "u:buy"}, {Text: "Профиль", CallbackData: "u:status"}},
-		{{Text: "Пробный период", CallbackData: "u:trial"}, {Text: "Инфо", CallbackData: "u:info"}},
-		{{Text: "Проверить оплату", CallbackData: "u:paycheck"}},
-	}
-	if admin {
-		keyboard = append(keyboard, []telegram.InlineKeyboardButton{{Text: "Админка", CallbackData: "a:home"}})
-	}
-	return telegram.InlineKeyboardMarkup{InlineKeyboard: keyboard}
-}
-
-func adminKeyboard() telegram.InlineKeyboardMarkup {
-	return telegram.InlineKeyboardMarkup{InlineKeyboard: [][]telegram.InlineKeyboardButton{
-		{{Text: "📊 Статистика", CallbackData: "a:stats"}, {Text: "👥 Пользователи", CallbackData: "a:users"}},
-		{{Text: "💳 Платежи", CallbackData: "a:payments"}, {Text: "🔌 Платежки", CallbackData: "a:providers"}},
-		{{Text: "💾 Бэкапы", CallbackData: "a:backups"}, {Text: "🔔 Тест уведомлений", CallbackData: "a:notify:test"}},
-	}}
-}
-
-func paymentAdminKeyboard(orderID string) telegram.InlineKeyboardMarkup {
-	return telegram.InlineKeyboardMarkup{InlineKeyboard: [][]telegram.InlineKeyboardButton{
-		{{Text: "✅ Подтвердить", CallbackData: "a:pay:ok:" + orderID}},
-		{{Text: "❌ Отклонить", CallbackData: "a:pay:reject:" + orderID}},
-	}}
-}
-
-func welcomeText() string {
-	return "AI-бот\n\nНапишите любой запрос обычным сообщением. Например: «переведи на английский…», «улучши текст…», «придумай пост…»."
-}
-
-func providerButtonText(provider payment.ProviderName) string {
-	switch provider {
-	case payment.ProviderPally:
-		return "Оплатить Pally"
-	case payment.ProviderHeleket:
-		return "Оплатить Heleket"
-	case payment.ProviderCryptoBot:
-		return "Оплатить CryptoBot"
-	default:
-		return "Оплатить"
-	}
-}
-
-func paymentText(paymentRow storage.Payment) string {
-	return fmt.Sprintf(
-		"Платеж\n\norder_id: %s\nprovider: %s\nuser: %d\namount: %s %s\nstatus: %s\npremium: %d дней\ncreated: %s",
-		paymentRow.OrderID,
-		paymentRow.Provider,
-		paymentRow.TelegramID,
-		paymentRow.Amount,
-		paymentRow.Currency,
-		paymentRow.Status,
-		paymentRow.PremiumDays,
-		paymentRow.CreatedAt.Format("02.01.2006 15:04"),
-	)
-}
-
-func userCardText(user storage.User) string {
-	parts := []string{
-		fmt.Sprintf("Пользователь %d", user.TelegramID),
-		"name: " + strings.TrimSpace(user.FirstName.String+" "+user.LastName.String),
-		"username: @" + user.Username.String,
-		fmt.Sprintf("requests_today: %d", user.RequestsToday),
-		fmt.Sprintf("total_requests: %d", user.TotalRequests),
-		fmt.Sprintf("premium: %v", user.IsPremium),
-		fmt.Sprintf("trial_used: %v", user.TrialUsed),
-	}
-	if user.PremiumUntil.Valid {
-		parts = append(parts, "premium_until: "+user.PremiumUntil.Time.Format("02.01.2006 15:04"))
-	}
-	if user.TrialUntil.Valid {
-		parts = append(parts, "trial_until: "+user.TrialUntil.Time.Format("02.01.2006 15:04"))
-	}
-	if user.LastSeenAt.Valid {
-		parts = append(parts, "last_seen: "+user.LastSeenAt.Time.Format("02.01.2006 15:04"))
-	}
-	return strings.Join(parts, "\n")
-}
-
-func userLabel(user storage.User) string {
-	name := strings.TrimSpace(user.FirstName.String + " " + user.LastName.String)
-	if user.Username.Valid && user.Username.String != "" {
-		name = "@" + user.Username.String + " " + name
-	}
-	if name == "" {
-		name = strconv.FormatInt(user.TelegramID, 10)
-	}
-	return name
-}
-
-func toggleIcon(enabled bool) string {
-	if enabled {
-		return "✅"
-	}
-	return "⛔"
 }
 
 func sleep(ctx context.Context, duration time.Duration) {

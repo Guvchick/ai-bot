@@ -21,7 +21,7 @@ go run ./cmd/bot
 - `TELEGRAM_BOT_TOKEN`
 - `DATABASE_URL`
 - `AI_PROVIDER`
-- `GEMINI_API_KEY` или `DEEPSEEK_API_KEY`
+- API-ключ выбранного AI-провайдера: `GEMINI_API_KEY`, `GROQ_API_KEY`, `MISTRAL_API_KEY`, `OPENROUTER_API_KEY` или `DEEPSEEK_API_KEY`
 
 Схема создается автоматически при старте. SQL также лежит в `migrations/001_init.sql`.
 
@@ -43,9 +43,30 @@ go run ./cmd/bot
 
 ## AI Провайдеры
 
+`AI_PROVIDER` поддерживает:
+
+- `gemini`
+- `groq`
+- `mistral`
+- `openrouter`
+- `deepseek`
+
 Gemini REST вызывается через `v1beta/models/<model>:generateContent` с заголовком `x-goog-api-key`. По умолчанию используется `GEMINI_MODEL=gemini-flash-latest` и `GEMINI_THINKING_BUDGET=0`. Для явно запиненных Gemini 3.x можно поставить `GEMINI_THINKING_LEVEL=low` или `minimal`.
 
 DeepSeek вызывается через OpenAI-compatible `https://api.deepseek.com/chat/completions`. По умолчанию используется `deepseek-v4-flash` с `thinking: disabled`, чтобы рерайт и перевод были дешевле и быстрее.
+
+Groq вызывается через OpenAI-compatible `https://api.groq.com/openai/v1/chat/completions`. По умолчанию: `GROQ_MODEL=llama-3.1-8b-instant`.
+
+Mistral вызывается через `https://api.mistral.ai/v1/chat/completions`. По умолчанию: `MISTRAL_MODEL=mistral-small-latest`.
+
+OpenRouter вызывается через `https://openrouter.ai/api/v1/chat/completions`. По умолчанию: `OPENROUTER_MODEL=openrouter/free`. Можно указать конкретную модель из каталога OpenRouter. Для атрибуции приложения есть необязательные `OPENROUTER_HTTP_REFERER` и `OPENROUTER_TITLE`.
+
+Быстрое переключение:
+
+```env
+AI_PROVIDER=groq
+GROQ_API_KEY=...
+```
 
 ## Webhook URL
 

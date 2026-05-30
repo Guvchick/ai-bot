@@ -24,6 +24,20 @@ type Config struct {
 	DeepSeekBaseURL string
 	DeepSeekModel   string
 
+	GroqAPIKey  string
+	GroqBaseURL string
+	GroqModel   string
+
+	MistralAPIKey  string
+	MistralBaseURL string
+	MistralModel   string
+
+	OpenRouterAPIKey      string
+	OpenRouterBaseURL     string
+	OpenRouterModel       string
+	OpenRouterHTTPReferer string
+	OpenRouterTitle       string
+
 	GeminiAPIKey         string
 	GeminiBaseURL        string
 	GeminiModel          string
@@ -89,6 +103,20 @@ func Load() (Config, error) {
 		DeepSeekAPIKey:  env("DEEPSEEK_API_KEY", ""),
 		DeepSeekBaseURL: env("DEEPSEEK_BASE_URL", "https://api.deepseek.com"),
 		DeepSeekModel:   env("DEEPSEEK_MODEL", "deepseek-v4-flash"),
+
+		GroqAPIKey:  env("GROQ_API_KEY", ""),
+		GroqBaseURL: env("GROQ_BASE_URL", "https://api.groq.com/openai/v1"),
+		GroqModel:   env("GROQ_MODEL", "llama-3.1-8b-instant"),
+
+		MistralAPIKey:  env("MISTRAL_API_KEY", ""),
+		MistralBaseURL: env("MISTRAL_BASE_URL", "https://api.mistral.ai/v1"),
+		MistralModel:   env("MISTRAL_MODEL", "mistral-small-latest"),
+
+		OpenRouterAPIKey:      env("OPENROUTER_API_KEY", ""),
+		OpenRouterBaseURL:     env("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1"),
+		OpenRouterModel:       env("OPENROUTER_MODEL", "openrouter/free"),
+		OpenRouterHTTPReferer: env("OPENROUTER_HTTP_REFERER", env("PUBLIC_BASE_URL", "")),
+		OpenRouterTitle:       env("OPENROUTER_TITLE", "AI Telegram Bot"),
 
 		GeminiAPIKey:         env("GEMINI_API_KEY", ""),
 		GeminiBaseURL:        env("GEMINI_BASE_URL", "https://generativelanguage.googleapis.com"),
